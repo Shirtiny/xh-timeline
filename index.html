@@ -10,25 +10,47 @@
     <div class="container">
         <h1>时间轴工具</h1>
 
-        <div class="controls">
-            <div class="time-control">
-                <label for="time-slider">当前时间: <span id="current-time">0</span>秒</label>
-                <input type="range" id="time-slider" min="0" max="180" value="0" step="1">
+        <div class="main-content">
+            <!-- 左侧节点列表面板 -->
+            <div class="node-panel" id="node-panel">
+                <div class="panel-header">
+                    <h3>节点列表</h3>
+                    <button id="toggle-panel" class="toggle-btn">◀</button>
+                </div>
+
+                <div class="panel-content">
+                    <button id="add-node-btn" class="add-node-btn">+ 添加节点</button>
+
+                    <div class="event-list">
+                        <div id="event-list-content"></div>
+                    </div>
+                </div>
             </div>
 
-            <div class="playback-controls">
-                <button id="play-btn">播放</button>
-                <button id="pause-btn">暂停</button>
-                <button id="reset-btn">重置</button>
+            <!-- 右侧时间轴区域 -->
+            <div class="timeline-area">
+                <div class="controls">
+                    <div class="time-control">
+                        <label for="time-slider">当前时间: <span id="current-time">0</span>秒</label>
+                        <input type="range" id="time-slider" min="0" max="180" value="0" step="1">
+                    </div>
+
+                    <div class="playback-controls">
+                        <button id="play-btn">播放</button>
+                        <button id="pause-btn">暂停</button>
+                        <button id="reset-btn">重置</button>
+                    </div>
+                </div>
+
+                <div class="timeline-container">
+                    <canvas id="timeline-canvas" width="800" height="200"></canvas>
+                </div>
             </div>
         </div>
 
-        <div class="timeline-container">
-            <canvas id="timeline-canvas" width="800" height="200"></canvas>
-        </div>
-
+        <!-- 节点编辑表单 -->
         <div class="event-form" id="event-form" style="display: none;">
-            <h3>添加时间节点</h3>
+            <h3 id="form-title">添加时间节点</h3>
             <div class="form-group">
                 <label for="event-name">事件名称:</label>
                 <input type="text" id="event-name" required>
@@ -42,18 +64,17 @@
                 <input type="number" id="event-active-time" min="0.1" step="0.1" required>
             </div>
             <div class="form-group">
-                <label for="event-inactive-time">失效时间(秒):</label>
-                <input type="number" id="event-inactive-time" min="0" step="0.1" required>
+                <label for="event-cooldown-time">冷却时间(秒):</label>
+                <input type="number" id="event-cooldown-time" min="0.1" step="0.1" required>
+            </div>
+            <div class="form-group">
+                <label for="event-max-charges">最大充能次数:</label>
+                <input type="number" id="event-max-charges" min="1" step="1" required>
             </div>
             <div class="form-buttons">
                 <button id="save-event">保存</button>
                 <button id="cancel-event">取消</button>
             </div>
-        </div>
-
-        <div class="event-list">
-            <h3>时间节点列表</h3>
-            <div id="event-list-content"></div>
         </div>
     </div>
 

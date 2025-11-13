@@ -6,12 +6,91 @@ body {
 }
 
 .container {
-    max-width: 1000px;
+    max-width: 1200px;
     margin: 0 auto;
     background: white;
     padding: 20px;
     border-radius: 8px;
     box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+}
+
+.main-content {
+    display: flex;
+    gap: 20px;
+    align-items: flex-start;
+}
+
+.node-panel {
+    width: 300px;
+    background: #f8f9fa;
+    border-radius: 8px;
+    border: 1px solid #dee2e6;
+    transition: transform 0.3s ease, width 0.3s ease;
+}
+
+.node-panel.collapsed {
+    transform: translateX(-280px);
+    width: 20px;
+}
+
+.panel-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 15px;
+    border-bottom: 1px solid #dee2e6;
+    background: #e9ecef;
+    border-radius: 8px 8px 0 0;
+}
+
+.panel-header h3 {
+    margin: 0;
+    color: #495057;
+    font-size: 16px;
+}
+
+.toggle-btn {
+    background: none;
+    border: none;
+    font-size: 16px;
+    cursor: pointer;
+    padding: 5px;
+    border-radius: 4px;
+    transition: background-color 0.2s;
+}
+
+.toggle-btn:hover {
+    background: #dee2e6;
+}
+
+.node-panel.collapsed .toggle-btn {
+    transform: rotate(180deg);
+}
+
+.panel-content {
+    padding: 15px;
+}
+
+.add-node-btn {
+    width: 100%;
+    padding: 10px;
+    background-color: #007bff;
+    color: white;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 14px;
+    margin-bottom: 15px;
+    transition: background-color 0.3s;
+}
+
+.add-node-btn:hover {
+    background-color: #0056b3;
+}
+
+.timeline-area {
+    flex: 1;
+    min-width: 0;
 }
 
 h1 {
@@ -221,6 +300,12 @@ button {
     font-size: 12px;
 }
 
+.event-charges {
+    color: #28a745;
+    font-size: 12px;
+    font-weight: bold;
+}
+
 .event-actions {
     display: flex;
     gap: 5px;
@@ -229,6 +314,16 @@ button {
 .event-actions button {
     padding: 4px 8px;
     font-size: 12px;
+}
+
+.edit-btn {
+    background-color: #ffc107;
+    color: black;
+    margin-right: 5px;
+}
+
+.edit-btn:hover {
+    background-color: #e0a800;
 }
 
 .delete-btn {

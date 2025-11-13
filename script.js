@@ -8,12 +8,19 @@ class TimelineTool {
         this.pauseBtn = document.getElementById('pause-btn');
         this.resetBtn = document.getElementById('reset-btn');
 
+        // 左侧面板相关
+        this.nodePanel = document.getElementById('node-panel');
+        this.togglePanelBtn = document.getElementById('toggle-panel');
+        this.addNodeBtn = document.getElementById('add-node-btn');
+
         // 事件表单相关
         this.eventForm = document.getElementById('event-form');
+        this.formTitle = document.getElementById('form-title');
         this.eventNameInput = document.getElementById('event-name');
         this.eventStartTimeInput = document.getElementById('event-start-time');
         this.eventActiveTimeInput = document.getElementById('event-active-time');
-        this.eventInactiveTimeInput = document.getElementById('event-inactive-time');
+        this.eventCooldownTimeInput = document.getElementById('event-cooldown-time');
+        this.eventMaxChargesInput = document.getElementById('event-max-charges');
         this.saveEventBtn = document.getElementById('save-event');
         this.cancelEventBtn = document.getElementById('cancel-event');
         this.eventListContent = document.getElementById('event-list-content');
@@ -56,12 +63,20 @@ class TimelineTool {
         this.pauseBtn.addEventListener('click', () => this.pausePlayback());
         this.resetBtn.addEventListener('click', () => this.resetPlayback());
 
+        // 左侧面板控制
+        this.togglePanelBtn.addEventListener('click', () => this.togglePanel());
+        this.addNodeBtn.addEventListener('click', () => this.showAddEventForm());
+
         // Canvas事件
         this.canvas.addEventListener('click', (e) => this.handleCanvasClick(e));
         this.canvas.addEventListener('mousedown', (e) => this.handleMouseDown(e));
         this.canvas.addEventListener('mousemove', (e) => this.handleMouseMove(e));
         this.canvas.addEventListener('mouseup', () => this.handleMouseUp());
         this.canvas.addEventListener('mouseleave', () => this.handleMouseUp());
+
+        // Canvas拖拽事件（从列表拖拽到时间轴）
+        this.canvas.addEventListener('dragover', (e) => this.handleCanvasDragOver(e));
+        this.canvas.addEventListener('drop', (e) => this.handleCanvasDrop(e));
 
         // 事件表单
         this.saveEventBtn.addEventListener('click', () => this.saveEvent());
@@ -71,6 +86,38 @@ class TimelineTool {
     updateTimeDisplay() {
         this.currentTimeDisplay.textContent = Math.round(this.currentTime);
         this.timeSlider.value = Math.round(this.currentTime);
+
+        // 实时计算所有节点的充能状态
+        this.updateAllCharges();
+    }
+
+    // 实时计算所有节点的充能状态
+    updateAllCharges() {
+        this.events.forEach(event => {
+            const maxCharges = event.maxCharges || 1;
+            const cooldownTime = event.activeTime + event.inactiveTime;
+
+            // 计算节点已经完成的冷却周期数
+            let completedCycles = 0;
+
+            if (this.currentTime >= event.startTime) {
+                // 基础消耗：时间到达起始时间后，充能-1
+                let currentCharges = maxCharges - 1;
+
+                // 计算从起始时间开始已经完成的冷却周期
+                const timeSinceStart = this.currentTime - event.startTime;
+                if (cooldownTime > 0) {
+                    completedCycles = Math.floor(timeSinceStart / cooldownTime);
+                    // 每个完成的冷却周期可以恢复1点充能
+                    currentCharges = Math.min(maxCharges, currentCharges + completedCycles);
+                }
+
+                event.currentCharges = Math.max(0, currentCharges);
+            } else {
+                // 时间未到达起始时间，保持最大充能
+                event.currentCharges = maxCharges;
+            }
+        });
     }
 
     drawTimeline() {
@@ -165,34 +212,108 @@ class TimelineTool {
         ctx.arc(startX, eventY, 8, 0, 2 * Math.PI);
         ctx.fill();
 
-        // 绘制事件名称（包含生效时间和失效时间）
+        // 绘制事件名称（包含生效时间、失效时间和充能次数）
         ctx.fillStyle = '#333';
         ctx.font = '12px Arial';
         ctx.textAlign = 'left';
         const timeText = event.inactiveTime > 0 ?
-            `${event.activeTime}s+${event.inactiveTime}s` :
-            `${event.activeTime}s`;
+            `${event.activeTime}s+${event.inactiveTime}s+${event.currentCharges || 0}` :
+            `${event.activeTime}s+${event.currentCharges || 0}`;
         ctx.fillText(`${event.name}（${timeText}）`, startX + 15, eventY + 4);
     }
 
+    // 时间轴点击处理方法
     handleCanvasClick(e) {
         const rect = this.canvas.getBoundingClientRect();
         const x = e.clientX - rect.left;
         const y = e.clientY - rect.top;
 
-        // 检查是否点击了事件节点
+        // 检查是否点击了事件节点，如果是则不处理时间跳转
         const clickedEvent = this.getEventAtPosition(x, y);
         if (clickedEvent) {
-            this.selectedEvent = clickedEvent;
-            this.drawTimeline();
-            return;
+            return; // 如果点击了事件节点，不跳转时间
         }
 
-        // 如果没有点击事件节点，准备添加新事件
+        // 如果正在播放，先暂停
+        if (this.isPlaying) {
+            this.pausePlayback();
+        }
+
+        // 计算点击位置对应的时间
         const timePosition = this.getTimeFromX(x);
-        if (timePosition >= 0 && timePosition <= this.totalDuration) {
-            this.pendingEventPosition = timePosition;
-            this.showEventForm();
+        this.currentTime = Math.max(0, Math.min(this.totalDuration, timePosition));
+
+        // 更新显示
+        this.updateTimeDisplay();
+        this.drawTimeline();
+        this.updateEventList();
+    }
+
+    // 左侧面板控制方法
+    togglePanel() {
+        this.nodePanel.classList.toggle('collapsed');
+        const isCollapsed = this.nodePanel.classList.contains('collapsed');
+        this.togglePanelBtn.textContent = isCollapsed ? '▶' : '◀';
+    }
+
+    showAddEventForm() {
+        this.formTitle.textContent = '添加时间节点';
+        this.eventForm.style.display = 'block';
+        this.eventStartTimeInput.value = '0.0'; // 默认起始时间
+        this.eventNameInput.focus();
+        this.editingEvent = null; // 标记为添加模式
+    }
+
+    showEditEventForm(event) {
+        this.formTitle.textContent = '编辑时间节点';
+        this.eventForm.style.display = 'block';
+        this.eventNameInput.value = event.name;
+        this.eventStartTimeInput.value = event.startTime.toFixed(1);
+        this.eventActiveTimeInput.value = event.activeTime.toFixed(1);
+        // 显示冷却时间 = 生效时间 + 失效时间
+        const cooldownTime = event.activeTime + event.inactiveTime;
+        this.eventCooldownTimeInput.value = cooldownTime.toFixed(1);
+        this.eventMaxChargesInput.value = event.maxCharges || 1;
+        this.eventNameInput.focus();
+        this.editingEvent = event; // 标记为编辑模式
+    }
+
+    // 拖拽处理方法
+    handleDragStart(e, event) {
+        // 设置拖拽数据
+        e.dataTransfer.setData('application/json', JSON.stringify({
+            id: event.id,
+            name: event.name
+        }));
+        e.dataTransfer.effectAllowed = 'copy';
+    }
+
+    handleCanvasDragOver(e) {
+        e.preventDefault(); // 允许放置
+        e.dataTransfer.dropEffect = 'copy';
+    }
+
+    handleCanvasDrop(e) {
+        e.preventDefault();
+        const rect = this.canvas.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const timePosition = this.getTimeFromX(x);
+
+        try {
+            const eventData = JSON.parse(e.dataTransfer.getData('application/json'));
+            if (eventData && eventData.id) {
+                // 找到对应的节点并设置起始时间
+                const event = this.events.find(ev => ev.id === eventData.id);
+                if (event) {
+                    const totalDuration = event.activeTime + event.inactiveTime;
+                    event.startTime = Math.max(0, Math.min(this.totalDuration - totalDuration, timePosition));
+                    this.saveEventsToStorage();
+                    this.drawTimeline();
+                    this.updateEventList();
+                }
+            }
+        } catch (error) {
+            console.warn('Failed to parse dropped event data:', error);
         }
     }
 
@@ -263,7 +384,8 @@ class TimelineTool {
         this.eventNameInput.value = '';
         this.eventStartTimeInput.value = '';
         this.eventActiveTimeInput.value = '';
-        this.eventInactiveTimeInput.value = '';
+        this.eventCooldownTimeInput.value = '';
+        this.eventMaxChargesInput.value = '';
         this.pendingEventPosition = null;
     }
 
@@ -271,15 +393,21 @@ class TimelineTool {
         const name = this.eventNameInput.value.trim();
         const startTime = parseFloat(this.eventStartTimeInput.value);
         const activeTime = parseFloat(this.eventActiveTimeInput.value);
-        const inactiveTime = parseFloat(this.eventInactiveTimeInput.value);
+        const cooldownTime = parseFloat(this.eventCooldownTimeInput.value);
+        const maxCharges = parseInt(this.eventMaxChargesInput.value);
 
         if (!name || isNaN(startTime) || isNaN(activeTime) || activeTime <= 0) {
             alert('请输入有效的事件名称、起始时间和生效时间');
             return;
         }
 
-        if (isNaN(inactiveTime) || inactiveTime < 0) {
-            alert('失效时间必须大于等于0');
+        if (isNaN(cooldownTime) || cooldownTime < activeTime) {
+            alert('冷却时间必须大于等于生效时间');
+            return;
+        }
+
+        if (isNaN(maxCharges) || maxCharges < 1) {
+            alert('最大充能次数必须大于等于1');
             return;
         }
 
@@ -288,21 +416,40 @@ class TimelineTool {
             return;
         }
 
+        // 计算失效时间 = 冷却时间 - 生效时间
+        const inactiveTime = cooldownTime - activeTime;
+
         const totalDuration = activeTime + inactiveTime;
         if (startTime + totalDuration > this.totalDuration) {
             alert('事件总持续时间超出时间轴范围');
             return;
         }
 
-        const event = {
-            name: name,
-            startTime: startTime,
-            activeTime: activeTime,
-            inactiveTime: inactiveTime,
-            id: Date.now()
-        };
+        if (this.editingEvent) {
+            // 编辑模式：更新现有事件
+            this.editingEvent.name = name;
+            this.editingEvent.startTime = startTime;
+            this.editingEvent.activeTime = activeTime;
+            this.editingEvent.inactiveTime = inactiveTime;
+            this.editingEvent.maxCharges = maxCharges;
+            // 重新初始化充能次数为最大值
+            this.editingEvent.currentCharges = maxCharges;
+            this.editingEvent.hasTriggered = false; // 重置触发标志
+        } else {
+            // 添加模式：创建新事件
+            const event = {
+                name: name,
+                startTime: startTime,
+                activeTime: activeTime,
+                inactiveTime: inactiveTime,
+                currentCharges: maxCharges, // 初始充能次数为最大值
+                maxCharges: maxCharges,
+                hasTriggered: false, // 是否已触发过充能减少
+                id: Date.now()
+            };
+            this.events.push(event);
+        }
 
-        this.events.push(event);
         this.events.sort((a, b) => a.startTime - b.startTime);
 
         this.saveEventsToStorage();
@@ -326,9 +473,13 @@ class TimelineTool {
         this.events.forEach((event, index) => {
             const eventItem = document.createElement('div');
             eventItem.className = 'event-item';
+            eventItem.draggable = true; // 启用拖拽
+            eventItem.setAttribute('data-event-id', event.id);
 
+            // 显示冷却时间 = 生效时间 + 失效时间
+            const cooldownTime = event.activeTime + event.inactiveTime;
             const timeInfo = event.inactiveTime > 0 ?
-                `生效时间: ${event.activeTime}s, 失效时间: ${event.inactiveTime}s` :
+                `生效时间: ${event.activeTime}s, 冷却时间: ${cooldownTime.toFixed(1)}s` :
                 `生效时间: ${event.activeTime}s`;
 
             eventItem.innerHTML = `
@@ -336,15 +487,24 @@ class TimelineTool {
                     <div class="event-name">${event.name}</div>
                     <div class="event-time">开始时间: ${event.startTime.toFixed(1)}s</div>
                     <div class="event-duration">${timeInfo}</div>
+                    <div class="event-charges">充能: ${event.currentCharges || 0}/${event.maxCharges || 1}</div>
                 </div>
                 <div class="event-actions">
+                    <button class="edit-btn" data-id="${event.id}">编辑</button>
                     <button class="delete-btn" data-id="${event.id}">删除</button>
                 </div>
             `;
 
+            // 绑定编辑事件
+            const editBtn = eventItem.querySelector('.edit-btn');
+            editBtn.addEventListener('click', () => this.showEditEventForm(event));
+
             // 绑定删除事件
             const deleteBtn = eventItem.querySelector('.delete-btn');
             deleteBtn.addEventListener('click', () => this.deleteEvent(event.id));
+
+            // 绑定拖拽事件
+            eventItem.addEventListener('dragstart', (e) => this.handleDragStart(e, event));
 
             this.eventListContent.appendChild(eventItem);
         });
@@ -374,8 +534,11 @@ class TimelineTool {
 
             this.updateTimeDisplay();
             this.drawTimeline();
+            this.updateEventList(); // 更新列表显示充能状态
         }, 100);
     }
+
+
 
     pausePlayback() {
         this.isPlaying = false;
@@ -388,8 +551,17 @@ class TimelineTool {
     resetPlayback() {
         this.pausePlayback();
         this.currentTime = 0;
+
+        // 重置所有节点的充能状态
+        this.events.forEach(event => {
+            event.currentCharges = event.maxCharges || 1;
+            event.hasTriggered = false;
+            event.lastChargeTime = undefined;
+        });
+
         this.updateTimeDisplay();
         this.drawTimeline();
+        this.updateEventList();
     }
 
     loadEventsFromStorage() {
